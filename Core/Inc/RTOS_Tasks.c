@@ -17,7 +17,6 @@
 #include "timers.h"
 #include "event_groups.h"
 #include "portable.h"  // 用于内存监测函数
-#include "semphr.h"
 
 //硬件设备
 #include "oled.h"			//oled库
@@ -59,7 +58,6 @@ void RTOS_Monitoring_Task(void *pvParameters) ; // 系统监控任务函数声明
 #define RTOS_Monitoring_PRIORITY osPriorityNormal // 优先级：普通优先级+1
 TaskHandle_t RTOS_Monitoring_Handle=NULL;     // 系统监控任务句柄初始化
 static char uart_tx_buffer[512];    // 串口发送缓冲区
-static SemaphoreHandle_t g_uart_printf_mutex = NULL;
 
 
 //2.输入处理任务 - 处理按键、传感器等输入信号
@@ -73,8 +71,22 @@ void RTOS_OLED_Task(void *pvParameters);  //OLED任务函数 - 控制OLED显示
 #define RTOS_OLED_STACK_SIZE 128   //堆栈大小：128字（512字节）
 #define RTOS_OLED_PRIORITY osPriorityNormal //优先级：普通优先级
 TaskHandle_t RTOS_OLED_Handle=NULL;    //OLED任务句柄
-// OLED显示请求标志位定义
-volatile uint8_t OLED_Display_request = 1;  // OLED显示请求标志：1-启用，0-禁用
+// OLED 刷新由任务通知触发（方案1：计数型通知）
+
+// 周期调度任务：统一按周期触发 JY61P/OLED 请求
+void RTOS_Scheduler_Task(void *pvParameters);
+#define RTOS_SCHEDULER_STACK_SIZE 128
+#define RTOS_SCHEDULER_PRIORITY osPriorityNormal
+TaskHandle_t RTOS_SCHEDULER_Handle=NULL;
+// 基础调度节拍与子任务周期（单位：ms）
+#define RTOS_SCHED_BASE_MS   5U
+#define RTOS_SCHED_JY61P_MS  5U
+#define RTOS_SCHED_OLED_MS   20U
+// 调试观察变量：可在 Keil Watch 窗口直接查看调度计数
+volatile uint32_t g_sched_jy61p_ticks = 0;
+volatile uint32_t g_sched_oled_ticks = 0;
+volatile uint32_t g_sched_jy61p_trigger_count = 0;
+volatile uint32_t g_sched_oled_trigger_count = 0;
 
 
 //5.输出任务 - 控制LED、显示、执行器等输出设备
@@ -85,19 +97,25 @@ void RTOS_LED_P13_Task(void *pvParameters);  //LED_PC13任务函数 - 控制PC13引脚LE
 TaskHandle_t RTOS_LED_P13_Handle=NULL;    //LED_PC13任务句柄
 
 /* JY61P_Task 参数配置 */
-void JY61P_Task(void *pvParameters);  //JY61P任务函数 - 控制PC13引脚LED闪烁
+void RTOS_JY61P_Task(void *pvParameters);  //JY61P任务函数 - 数据采集
 #define RTOS_JY61P_STACK_SIZE 128   //堆栈大小：128字（512字节）
 #define RTOS_JY61P_PRIORITY osPriorityNormal //优先级：普通优先级
 TaskHandle_t RTOS_JY61P_Handle=NULL;    //JY61P任务句柄
-// JY61P数据获取请求标志位定义
-volatile uint8_t JY61p_get_request = 1;  // JY61P数据获取请求标志：1-请求，0-不请求
+// JY61P 与 OLED 采用独立任务通知，互不耦合
 Acc_Param  Acc; // 加速度
 Gyro_Param  Gyro;   // 角速度
 EulerAngle_Param  Angle;    // 欧拉角
 uint8_t ack=1;  // JY61p检查结果
-static SemaphoreHandle_t g_imu_data_mutex = NULL;
 
 /* RTOS_Monitoring_Task 参数配置 - 系统监控任务详细配置 */
+
+// ----------------- 独立通知触发接口 -----------------
+
+
+
+// 请求 OLED 任务执行一次刷新
+
+// ----------------- 独立通知触发接口 -----------------
 
 
 
@@ -180,6 +198,48 @@ void RTOS_Monitoring_Task(void *pvParameters)
 }
 // --------------RTOS_Monitoring_Task task-----------
 
+//-------------------周期调度任务-------------------
+void RTOS_Scheduler_Task(void *pvParameters)
+{
+  (void)pvParameters;  // 忽略未使用的参数
+
+  // 时间基准初始化
+  TickType_t lastWakeTime = xTaskGetTickCount();  // 记录任务启动时间
+  uint32_t jy61p_ticks = 0;  // JY61P传感器计时器（局部变量）
+  uint32_t oled_ticks = 0;   // OLED显示计时器（局部变量）
+
+  for(;;)  // 无限循环
+  {
+    // 精确周期延时：确保每次循环间隔固定为RTOS_SCHED_BASE_MS毫秒
+    vTaskDelayUntil(&lastWakeTime, pdMS_TO_TICKS(RTOS_SCHED_BASE_MS));
+
+    // 累计各个任务的计时器
+    jy61p_ticks += RTOS_SCHED_BASE_MS;
+    oled_ticks += RTOS_SCHED_BASE_MS;
+    
+    // 更新全局监控变量（供其他任务查看）
+    g_sched_jy61p_ticks = jy61p_ticks;  // 当前JY61P计时值
+    g_sched_oled_ticks = oled_ticks;    // 当前OLED计时值
+
+    // JY61P传感器采样触发逻辑
+    if (jy61p_ticks >= RTOS_SCHED_JY61P_MS) {
+      jy61p_ticks = 0;                    // 重置局部计时器
+      g_sched_jy61p_ticks = 0;            // 重置全局计时器
+      g_sched_jy61p_trigger_count++;      // 触发次数统计
+      RTOS_Request_JY61P_Sample();        // 执行传感器采样
+    }
+
+    // OLED显示更新触发逻辑  
+    if (oled_ticks >= RTOS_SCHED_OLED_MS) {
+      oled_ticks = 0;                     // 重置局部计时器
+      g_sched_oled_ticks = 0;             // 重置全局计时器
+      g_sched_oled_trigger_count++;       // 触发次数统计
+      RTOS_Request_OLED_Update();         // 执行显示更新
+    }
+  }
+}
+//-------------------周期调度任务-------------------
+
 // ================ 输入任务区域 =================== 
 /*
  * 输入任务负责处理所有外部输入信号
@@ -203,7 +263,6 @@ void RTOS_Monitoring_Task(void *pvParameters)
 
 //-------------------LED_PC13 任务-------------------
 //LED_PC13任务
-
 void RTOS_LED_P13_Task(void *pvParameters)   
 {
   while(1)
@@ -219,42 +278,23 @@ void RTOS_LED_P13_Task(void *pvParameters)
 //-------------------JY61P 任务-------------------
 void RTOS_JY61P_Task(void *pvParameters) 
 {
-  if(JY61p_get_request)
-  {
-    uint8_t local_ack = JY61p_Check();    // 0为正常, 1为异常
-    if(g_imu_data_mutex != NULL)
-    {
-      if(xSemaphoreTake(g_imu_data_mutex, pdMS_TO_TICKS(20)) == pdPASS)
-      {
-        ack = local_ack;
-        xSemaphoreGive(g_imu_data_mutex);
-      }
-    }
-    else
-    {
-      ack = local_ack;
-    }
-  }
+  (void)pvParameters;
+  // 上电后先做一次传感器连通性检查
+  ack = JY61p_Check();    // 0为正常, 1为异常
   while(1)
   {
-    if(JY61p_get_request)
-    {
-      if(g_imu_data_mutex != NULL)
-      {
-        if(xSemaphoreTake(g_imu_data_mutex, pdMS_TO_TICKS(20)) == pdPASS)
-        {
-          JY61p_Get(&Acc, &Angle, &Gyro);
-          xSemaphoreGive(g_imu_data_mutex);
-        }
-      }
-      else
-      {
-        JY61p_Get(&Acc, &Angle, &Gyro);
-      }
-    }
-    vTaskDelay(pdMS_TO_TICKS(5)); // 适当延时，避免过度占用CPU资源
+    // 独立模式：仅在收到“JY61P采样请求通知”后采样一次
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+
+    JY61p_Get(&Acc, &Angle, &Gyro);
   }
-}  
+} 
+void RTOS_Request_JY61P_Sample(void)  // 通过任务通知触发 JY61P 任务采样
+{
+  if (RTOS_JY61P_Handle != NULL) {
+    xTaskNotifyGive(RTOS_JY61P_Handle);
+  }
+} 
 //-------------------JY61P 任务-------------------
 
 
@@ -262,49 +302,18 @@ void RTOS_JY61P_Task(void *pvParameters)
 //-----------------串口发送任务-------------------
 //----- UART_Printf - DMA发送 -----
 void UART_Printf(const char *format, ...) {
-  BaseType_t locked = pdFALSE;
-  uint32_t wait_ticks = 0;
-
-  if(g_uart_printf_mutex != NULL) {
-    if(xSemaphoreTake(g_uart_printf_mutex, pdMS_TO_TICKS(20)) != pdPASS) {
-      return;
+    // 等待DMA完成
+    while(__HAL_DMA_GET_COUNTER(&hdma_usart1_tx) > 0) {
+        vTaskDelay(pdMS_TO_TICKS(1));
     }
-    locked = pdTRUE;
-  }
-
-  // 等待DMA完成（最多100ms，避免长期阻塞）
-  while(__HAL_DMA_GET_COUNTER(&hdma_usart1_tx) > 0) {
-    vTaskDelay(pdMS_TO_TICKS(1));
-    wait_ticks++;
-    if(wait_ticks >= 100) {
-      break;
-    }
-    }
-
     va_list args;
     va_start(args, format);
     int len = vsnprintf(uart_tx_buffer, sizeof(uart_tx_buffer) - 1, format, args);
     va_end(args);
-
-  if(len < 0) {
-    if(locked == pdTRUE) {
-      xSemaphoreGive(g_uart_printf_mutex);
-    }
-    return;
-  }
-
-  if((size_t)len >= sizeof(uart_tx_buffer)) {
-    len = (int)(sizeof(uart_tx_buffer) - 1);
-    uart_tx_buffer[len] = '\0';
-  }
-
+    
     if(len > 0) {
         HAL_UART_Transmit_DMA(&huart1, (uint8_t *)uart_tx_buffer, len);
     }
-
-  if(locked == pdTRUE) {
-    xSemaphoreGive(g_uart_printf_mutex);
-  }
 }
 //-----------------串口发送任务-------------------
 
@@ -319,55 +328,33 @@ void UART_Printf(const char *format, ...) {
 //OLED 更新任务
 void RTOS_OLED_Task(void *pvParameters)   
 {
-  uint8_t local_ack;
-  float local_roll = 0.0f;
-  float local_pitch = 0.0f;
-  float local_yaw = 0.0f;
-
+  (void)pvParameters;
   while(1)
   {
-    if(OLED_Display_request) //查询是否需要更新
-    {
-      OLED_ShowString(0,0,"Welcome BASEDATA!",OLED_6X8);
-      
-			 if(JY61p_get_request)  // jy61p数据获取请求
-       {
-        if(g_imu_data_mutex != NULL)
-        {
-          if(xSemaphoreTake(g_imu_data_mutex, pdMS_TO_TICKS(20)) == pdPASS)
-          {
-            local_ack = ack;
-            local_roll = Angle.Roll;
-            local_pitch = Angle.Pitch;
-            local_yaw = Angle.Yaw;
-            xSemaphoreGive(g_imu_data_mutex);
-          }
-        }
-        else
-        {
-          local_ack = ack;
-          local_roll = Angle.Roll;
-          local_pitch = Angle.Pitch;
-          local_yaw = Angle.Yaw;
-        }
+    // 独立模式：仅在收到“OLED刷新请求通知”后刷新一次
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
 
-        OLED_ShowNum(8,48,local_ack,1,OLED_6X8);
-        OLED_ShowFloatNum(16,0,local_roll,3,2,OLED_6X8);
-        OLED_ShowFloatNum(16,16,local_pitch,3,2,OLED_6X8);
-        OLED_ShowFloatNum(16,32,local_yaw,3,2,OLED_6X8);		
-        UART_Printf("%f,%f,%f\r\n",local_roll,local_pitch,local_yaw);			
-       }
+    OLED_ShowString(0,0,"Welcome BASEDATA!",OLED_6X8);
+    OLED_ShowNum(8,48,ack,1,OLED_6X8);
+    OLED_ShowFloatNum(16,0,Angle.Roll,3,2,OLED_6X8);
+    OLED_ShowFloatNum(16,16,Angle.Pitch,3,2,OLED_6X8);
+    OLED_ShowFloatNum(16,32,Angle.Yaw,3,2,OLED_6X8);
+    UART_Printf("%f,%f,%f\r\n",Angle.Roll,Angle.Pitch,Angle.Yaw);
 
-			OLED_Update();
-    }
-
-    vTaskDelay(pdMS_TO_TICKS(10));
+		OLED_Update();
+  }
+}
+void RTOS_Request_OLED_Update(void) // 请求 OLED 任务执行一次刷新
+{
+  if (RTOS_OLED_Handle != NULL) {
+    xTaskNotifyGive(RTOS_OLED_Handle);
   }
 }
 //-----------------OLED 更新任务-------------------
 
 void RTOS_Create_All_Tasks(void *pvParameters)	//700ms 任务创建函数
 {
+  (void)pvParameters;
   //*------------串口初始化（最高优先级）------------*//
 //	UART_Init();  // 必须首先初始化UART，确保互斥锁就绪
   //*--------------------------------------------*//
@@ -377,14 +364,6 @@ void RTOS_Create_All_Tasks(void *pvParameters)	//700ms 任务创建函数
 //  JY61p_Init();
 
   //*------------外设初始化------------*//
-
-  g_uart_printf_mutex = xSemaphoreCreateMutex();
-  g_imu_data_mutex = xSemaphoreCreateMutex();
-
-  if(g_uart_printf_mutex == NULL || g_imu_data_mutex == NULL)
-  {
-    // 互斥量创建失败时，仍继续运行，保持原有最小功能
-  }
   
   // 串口内存状态检查 - 系统启动诊断
   UART_Printf("---------- 初始内存检查 ----------\r\n");
@@ -478,6 +457,12 @@ void RTOS_Create_All_Tasks(void *pvParameters)	//700ms 任务创建函数
       UART_Printf("RTOS_监控任务创建失败\r\n");
     if(xTaskCreate(RTOS_JY61P_Task, "RTOS_JY61P任务", RTOS_JY61P_STACK_SIZE, NULL, RTOS_JY61P_PRIORITY, &RTOS_JY61P_Handle) != pdPASS)
       UART_Printf("RTOS_JY61P任务创建失败\r\n");
+  if(xTaskCreate(RTOS_Scheduler_Task, "RTOS_调度任务", RTOS_SCHEDULER_STACK_SIZE, NULL, RTOS_SCHEDULER_PRIORITY, &RTOS_SCHEDULER_Handle) != pdPASS)
+      UART_Printf("RTOS_调度任务创建失败\r\n");
+
+  // 启动后各触发一次，便于上电自检与首屏显示
+  RTOS_Request_JY61P_Sample();
+  RTOS_Request_OLED_Update();
   
   // 输出任务创建后的内存检查
   UART_Printf("---------- 输出任务创建后内存检查 ----------\r\n");
