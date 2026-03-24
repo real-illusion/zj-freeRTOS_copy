@@ -21,10 +21,14 @@
 //硬件设备
 #include "oled.h"			//oled库
 #include "jy61p.h"			//jy61p库
+#include "ZDT_fifo.h"		//fifo库
+#include "uart_use.h"		//串口使用库
+#include "ZDT.h"			//ZDT控制库
 
 #include "gpio.h"
 #include "usart.h"
 #include "dma.h"
+
 //------------------- uart printf -------------------
 #include <stdarg.h>
 #include <stdio.h>
@@ -218,7 +222,7 @@ void RTOS_Scheduler_Task(void *pvParameters)
     oled_ticks += RTOS_SCHED_BASE_MS;
     
     // 更新全局监控变量（供其他任务查看）
-    g_sched_jy61p_ticks = jy61p_ticks;  // 当前JY61P计时值
+    g_sched_jy61p_ticks = jy61p_ticks;  // 当前JY61P计时 值
     g_sched_oled_ticks = oled_ticks;    // 当前OLED计时值
 
     // JY61P传感器采样触发逻辑
@@ -265,6 +269,11 @@ void RTOS_Scheduler_Task(void *pvParameters)
 //LED_PC13任务
 void RTOS_LED_P13_Task(void *pvParameters)   
 {
+  (void)pvParameters;
+  ZDT_board_enable(1,1,0);	//电机地址 0x01 初始化
+  ZDT_location(0x01,1,500,2,6400,1,0);	//电机地址 0x01 逆时针转 500rpm 加速度2 位置6400 模式1 同步0
+ 
+
   while(1)
   {
     HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, GPIO_PIN_RESET);
