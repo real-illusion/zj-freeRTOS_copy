@@ -16,6 +16,7 @@ void usart_SendCmd(char *cmd, uint8_t len);
 void usart_SendByte(uint16_t data);
 void usart_SendClearBuffer(char *clear_buffer);
 void uart_use_usart2_irq_handler(void);
+void RTOS_Monitoring_Task_temp(void *pvParameters);
 
 #ifdef __cplusplus
 }

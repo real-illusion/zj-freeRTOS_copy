@@ -61,7 +61,7 @@ void RTOS_Monitoring_Task(void *pvParameters) ; // 系统监控任务函数声明
 #define RTOS_Monitoring_STACK_SIZE 256   // 堆栈大小：256字（1024字节）
 #define RTOS_Monitoring_PRIORITY osPriorityNormal // 优先级：普通优先级+1
 TaskHandle_t RTOS_Monitoring_Handle=NULL;     // 系统监控任务句柄初始化
-static char uart_tx_buffer[512];    // 串口发送缓冲区
+
 
 
 //2.输入处理任务 - 处理按键、传感器等输入信号
@@ -71,11 +71,6 @@ static char uart_tx_buffer[512];    // 串口发送缓冲区
 
 
 //4.辅助功能任务 - 显示、通信等辅助功能
-void RTOS_OLED_Task(void *pvParameters);  //OLED任务函数 - 控制OLED显示
-#define RTOS_OLED_STACK_SIZE 128   //堆栈大小：128字（512字节）
-#define RTOS_OLED_PRIORITY osPriorityNormal //优先级：普通优先级
-TaskHandle_t RTOS_OLED_Handle=NULL;    //OLED任务句柄
-// OLED 刷新由任务通知触发（方案1：计数型通知）
 
 // 周期调度任务：统一按周期触发 JY61P/OLED 请求
 void RTOS_Scheduler_Task(void *pvParameters);
@@ -86,30 +81,53 @@ TaskHandle_t RTOS_SCHEDULER_Handle=NULL;
 #define RTOS_SCHED_BASE_MS   5U
 #define RTOS_SCHED_JY61P_MS  5U
 #define RTOS_SCHED_OLED_MS   20U
+#define RTOS_SCHED_ZDT_MS    100U
 // 调试观察变量：可在 Keil Watch 窗口直接查看调度计数
-volatile uint32_t g_sched_jy61p_ticks = 0;
+volatile uint32_t g_sched_jy61p_ticks = 0;  //调度计时器
 volatile uint32_t g_sched_oled_ticks = 0;
-volatile uint32_t g_sched_jy61p_trigger_count = 0;
+volatile uint32_t g_sched_zdt_ticks = 0;
+
+volatile uint32_t g_sched_jy61p_trigger_count = 0;  //触发次数统计
 volatile uint32_t g_sched_oled_trigger_count = 0;
+volatile uint32_t g_sched_zdt_trigger_count = 0;
+
+
+
 
 
 //5.输出任务 - 控制LED、显示、执行器等输出设备
+
 /* RTOS_LED_P13_Task 参数配置 */
 void RTOS_LED_P13_Task(void *pvParameters);  //LED_PC13任务函数 - 控制PC13引脚LED闪烁
 #define RTOS_LED_STACK_SIZE 128   //堆栈大小：128字（512字节）
 #define RTOS_LED_PRIORITY osPriorityNormal //优先级：普通优先级
 TaskHandle_t RTOS_LED_P13_Handle=NULL;    //LED_PC13任务句柄
 
+/* OLED_Task 参数配置 */
+void RTOS_OLED_Task(void *pvParameters);  //OLED任务函数 - 控制OLED显示
+#define RTOS_OLED_STACK_SIZE 128   //堆栈大小：128字（512字节）
+#define RTOS_OLED_PRIORITY osPriorityNormal //优先级：普通优先级
+TaskHandle_t RTOS_OLED_Handle=NULL;    //OLED任务句柄
+// OLED 刷新由任务通知触发（方案1：计数型通知）
+
 /* JY61P_Task 参数配置 */
 void RTOS_JY61P_Task(void *pvParameters);  //JY61P任务函数 - 数据采集
 #define RTOS_JY61P_STACK_SIZE 128   //堆栈大小：128字（512字节）
 #define RTOS_JY61P_PRIORITY osPriorityNormal //优先级：普通优先级
 TaskHandle_t RTOS_JY61P_Handle=NULL;    //JY61P任务句柄
-// JY61P 与 OLED 采用独立任务通知，互不耦合
 Acc_Param  Acc; // 加速度
 Gyro_Param  Gyro;   // 角速度
 EulerAngle_Param  Angle;    // 欧拉角
 uint8_t ack=1;  // JY61p检查结果
+uint8_t JY61P_request = 0; // JY61P请求状态标志
+
+/* ZDT_Task 参数配置 */
+void RTOS_ZDT_Task(void *pvParameters);  //ZDT任务函数 - 电机控制
+#define RTOS_ZDT_STACK_SIZE 128   //堆栈大小：128字（512字节）
+#define RTOS_ZDT_PRIORITY osPriorityNormal //优先级：普通优先级
+TaskHandle_t RTOS_ZDT_Handle=NULL;    //ZDT任务句柄
+
+
 
 /* RTOS_Monitoring_Task 参数配置 - 系统监控任务详细配置 */
 
@@ -123,87 +141,19 @@ uint8_t ack=1;  // JY61p检查结果
 
 
 
-
 /*===============所有参数配置区=====================*/
 
-
-// ======= System task (with high priority) =========
-// --------------RTOS_Monitoring_Task task-----------
-// Monitoring task to print heap size information
+//-------------------系统监控任务-------------------
 //串口为：串口1
-//PA9----TX
-//PA10---RX 111
 void RTOS_Monitoring_Task(void *pvParameters) 
 { 
-    static uint32_t last_heap_free = 0; // Stores the last heap free size for calculating memory changes
-    static uint32_t monitor_counter = 0; // Monitoring counter to track task execution cycles
-    static uint8_t initialized = 0;// Initialization flag to ensure proper first-time setup
-    
-    // Minimum stack remaining in current monitoring period
-    // Initialized to maximum value 0xFFFFFFFF for comparison
-    static UBaseType_t min_stack_this_period = 0xFFFFFFFF;
-    
-    // First run initialization
-    if(!initialized) {
-        last_heap_free = xPortGetFreeHeapSize();
-        initialized = 1;
-    }
-    
-	while(1) 
-	{
-    monitor_counter++;
-    
-    uint32_t heap_free = xPortGetFreeHeapSize();
-    uint32_t heap_min = xPortGetMinimumEverFreeHeapSize();
-    UBaseType_t task_count = uxTaskGetNumberOfTasks();
-    
-    // Obtain the current task stack high watermark mark
-    TaskHandle_t current_task = xTaskGetCurrentTaskHandle();
-    UBaseType_t stack_mark = uxTaskGetStackHighWaterMark(current_task);
-    
-    // Minimum stack value within the update period (only when the current task stack is lower than the recorded value)
-    if(stack_mark < min_stack_this_period) {
-        min_stack_this_period = stack_mark;
-    }
-    UBaseType_t min_stack_remaining = stack_mark; // Use the current task stack as the minimum value
-    uint8_t low_stack_tasks = (stack_mark < 50) ? 1 : 0;
-    
-    // Calculate memory changes 
-    int32_t heap_change = (int32_t)heap_free - (int32_t)last_heap_free;
-    uint32_t heap_change_abs = (heap_change > 0) ? heap_change : -heap_change;
-    
-    // Determine whether to print
-    uint8_t should_print = (monitor_counter % 10 == 0) || (heap_change_abs > 500) || (stack_mark < 50);
-    
-    // Print memory information
-    if(should_print) {
-        char condition_info[20] = "";
-        if(monitor_counter % 10 == 0) strcpy(condition_info, "[Condition 1 ]");
-        else if(heap_change_abs > 500) strcpy(condition_info, "[Condition 2 ]");
-        else if(stack_mark < 50) strcpy(condition_info, "[Condition 3 ]");
-        
-        UART_Printf("%s [%lu] H=%lu(%+ld) T=%d Smin=%u Slow=%u PeriodMin=%u\r\n",
-                    condition_info, monitor_counter, heap_free, heap_change,
-                    task_count, min_stack_remaining, low_stack_tasks, min_stack_this_period);
-        
-        // Condition 1 triggers: reset the period counter
-        if(monitor_counter % 10 == 0) {
-            monitor_counter = 0;
-            min_stack_this_period = 0xFFFFFFFF;
-        }
-    } else {
-        UART_Printf("System OK:[%lu] H=%lu T=%d Smin=%u Slow=%u\r\n",
-                    monitor_counter, heap_free, task_count, min_stack_remaining, low_stack_tasks);
-    }
-    
-    last_heap_free = heap_free;
-    vTaskDelay(pdMS_TO_TICKS(5000)); // Ensure there is sufficient delay
-	}
+	RTOS_Monitoring_Task_temp(pvParameters);		//放在了uart_use文件中，减轻一些此文件的代码行数
 }
-// --------------RTOS_Monitoring_Task task-----------
+//-------------------系统监控任务-------------------
+
 
 //-------------------周期调度任务-------------------
-void RTOS_Scheduler_Task(void *pvParameters)
+void RTOS_Scheduler_Task(void *pvParameters)  // 周期调度任务函数
 {
   (void)pvParameters;  // 忽略未使用的参数
 
@@ -211,6 +161,7 @@ void RTOS_Scheduler_Task(void *pvParameters)
   TickType_t lastWakeTime = xTaskGetTickCount();  // 记录任务启动时间
   uint32_t jy61p_ticks = 0;  // JY61P传感器计时器（局部变量）
   uint32_t oled_ticks = 0;   // OLED显示计时器（局部变量）
+  uint32_t zdt_ticks = 0;   // ZDT电机计时器（局部变量）
 
   for(;;)  // 无限循环
   {
@@ -220,12 +171,14 @@ void RTOS_Scheduler_Task(void *pvParameters)
     // 累计各个任务的计时器
     jy61p_ticks += RTOS_SCHED_BASE_MS;
     oled_ticks += RTOS_SCHED_BASE_MS;
+    zdt_ticks += RTOS_SCHED_BASE_MS;
     
     // 更新全局监控变量（供其他任务查看）
     g_sched_jy61p_ticks = jy61p_ticks;  // 当前JY61P计时 值
     g_sched_oled_ticks = oled_ticks;    // 当前OLED计时值
-
-    // JY61P传感器采样触发逻辑
+    g_sched_zdt_ticks = zdt_ticks;     // 当前ZDT计时值
+    
+       // JY61P传感器采样触发逻辑
     if (jy61p_ticks >= RTOS_SCHED_JY61P_MS) {
       jy61p_ticks = 0;                    // 重置局部计时器
       g_sched_jy61p_ticks = 0;            // 重置全局计时器
@@ -239,6 +192,14 @@ void RTOS_Scheduler_Task(void *pvParameters)
       g_sched_oled_ticks = 0;             // 重置全局计时器
       g_sched_oled_trigger_count++;       // 触发次数统计
       RTOS_Request_OLED_Update();         // 执行显示更新
+    }
+
+    // ZDT电机控制触发逻辑
+    if (zdt_ticks >= RTOS_SCHED_ZDT_MS) {
+      zdt_ticks = 0;                     // 重置局部计时器
+      g_sched_zdt_ticks = 0;             // 重置全局计时器
+      g_sched_zdt_trigger_count++;       // 触发次数统计
+      RTOS_Request_ZDT_Action();         // 执行电机动作
     }
   }
 }
@@ -269,11 +230,6 @@ void RTOS_Scheduler_Task(void *pvParameters)
 //LED_PC13任务
 void RTOS_LED_P13_Task(void *pvParameters)   
 {
-  (void)pvParameters;
-  ZDT_board_enable(1,1,0);	//电机地址 0x01 初始化
-  ZDT_location(0x01,1,500,2,6400,1,0);	//电机地址 0x01 逆时针转 500rpm 加速度2 位置6400 模式1 同步0
- 
-
   while(1)
   {
     HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, GPIO_PIN_RESET);
@@ -284,55 +240,6 @@ void RTOS_LED_P13_Task(void *pvParameters)
 }
 //-------------------LED_PC13 任务-------------------
 
-//-------------------JY61P 任务-------------------
-void RTOS_JY61P_Task(void *pvParameters) 
-{
-  (void)pvParameters;
-  // 上电后先做一次传感器连通性检查
-  ack = JY61p_Check();    // 0为正常, 1为异常
-  while(1)
-  {
-    // 独立模式：仅在收到“JY61P采样请求通知”后采样一次
-    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
-
-    JY61p_Get(&Acc, &Angle, &Gyro);
-  }
-} 
-void RTOS_Request_JY61P_Sample(void)  // 通过任务通知触发 JY61P 任务采样
-{
-  if (RTOS_JY61P_Handle != NULL) {
-    xTaskNotifyGive(RTOS_JY61P_Handle);
-  }
-} 
-//-------------------JY61P 任务-------------------
-
-
-
-//-----------------串口发送任务-------------------
-//----- UART_Printf - DMA发送 -----
-void UART_Printf(const char *format, ...) {
-    // 等待DMA完成
-    while(__HAL_DMA_GET_COUNTER(&hdma_usart1_tx) > 0) {
-        vTaskDelay(pdMS_TO_TICKS(1));
-    }
-    va_list args;
-    va_start(args, format);
-    int len = vsnprintf(uart_tx_buffer, sizeof(uart_tx_buffer) - 1, format, args);
-    va_end(args);
-    
-    if(len > 0) {
-        HAL_UART_Transmit_DMA(&huart1, (uint8_t *)uart_tx_buffer, len);
-    }
-}
-//-----------------串口发送任务-------------------
-
-// =============== 辅助任务 ===================
-/*
- * 辅助任务功能说明：
- * 此区域定义所有非关键的系统辅助功能任务
- * 这些任务为系统提供额外的服务和诊断功能
- * 但不影响系统的核心业务逻辑运行
- */
 //-----------------OLED 更新任务-------------------
 //OLED 更新任务
 void RTOS_OLED_Task(void *pvParameters)   
@@ -343,12 +250,17 @@ void RTOS_OLED_Task(void *pvParameters)
     // 独立模式：仅在收到“OLED刷新请求通知”后刷新一次
     ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
 
-    OLED_ShowString(0,0,"Welcome BASEDATA!",OLED_6X8);
-    OLED_ShowNum(8,48,ack,1,OLED_6X8);
-    OLED_ShowFloatNum(16,0,Angle.Roll,3,2,OLED_6X8);
-    OLED_ShowFloatNum(16,16,Angle.Pitch,3,2,OLED_6X8);
-    OLED_ShowFloatNum(16,32,Angle.Yaw,3,2,OLED_6X8);
-    UART_Printf("%f,%f,%f\r\n",Angle.Roll,Angle.Pitch,Angle.Yaw);
+    if(JY61P_request == 1)  // 仅当JY61P采样完成后才更新显示，避免显示过时数据
+    {
+      JY61P_request = 0; // 重置请求标志位
+      OLED_ShowString(0,0,"Welcome BASEDATA!",OLED_6X8);
+      OLED_ShowNum(8,48,ack,1,OLED_6X8);
+      OLED_ShowFloatNum(16,0,Angle.Roll,3,2,OLED_6X8);
+      OLED_ShowFloatNum(16,16,Angle.Pitch,3,2,OLED_6X8);
+      OLED_ShowFloatNum(16,32,Angle.Yaw,3,2,OLED_6X8);
+      UART_Printf("%f,%f,%f\r\n",Angle.Roll,Angle.Pitch,Angle.Yaw);
+    }
+
 
 		OLED_Update();
   }
@@ -361,16 +273,77 @@ void RTOS_Request_OLED_Update(void) // 请求 OLED 任务执行一次刷新
 }
 //-----------------OLED 更新任务-------------------
 
+
+//-------------------JY61P 任务-------------------
+void RTOS_JY61P_Task(void *pvParameters) 
+{
+  (void)pvParameters;
+  // 上电后先做一次传感器连通性检查
+  ack = JY61p_Check();    // 0为正常, 1为异常
+  while(1)
+  {
+    // 独立模式：仅在收到“JY61P采样请求通知”后采样一次
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    
+    JY61P_request=1; // 设置请求标志位，通知OLED任务可以更新显示了
+    JY61p_Get(&Acc, &Angle, &Gyro);
+  }
+} 
+void RTOS_Request_JY61P_Sample(void)  // 通过任务通知触发 JY61P 任务采样
+{
+  if (RTOS_JY61P_Handle != NULL) {
+    xTaskNotifyGive(RTOS_JY61P_Handle);
+  }
+} 
+//-------------------JY61P 任务-------------------
+
+//-------------------ZDT 任务-------------------
+void RTOS_ZDT_Task(void *pvParameters)
+{
+  (void)pvParameters;
+  ZDT_board_enable(1,1,0);	//电机地址 0x01 初始化
+  while(1)
+  {
+    // 仅在收到“ZDT动作请求通知”后执行一次动作，避免任务空转
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+
+    ZDT_Speed(0x01, 1, 300, 10, 0);	//电机地址 0x01 顺时针转 300rpm 加速度10 同步0
+
+
+    // 这里放置具体电机动作，例如 ZDT_Speed / ZDT_location / ZDT_STOP。
+    // 默认仅输出日志，避免上电即触发电机运动。
+    UART_Printf("ZDT task triggered\r\n");
+  }
+}
+
+void RTOS_Request_ZDT_Action(void)  // 通过任务通知触发 ZDT 任务执行
+{
+  if (RTOS_ZDT_Handle != NULL) {
+    xTaskNotifyGive(RTOS_ZDT_Handle);
+  }
+}
+//-------------------ZDT 任务-------------------
+
+
+//-----------------串口发送任务-------------------
+//----- UART_Printf - DMA发送 -----
+
+//-----------------串口发送任务-------------------
+
+// =============== 辅助任务 ===================
+/*
+ * 辅助任务功能说明：
+ * 此区域定义所有非关键的系统辅助功能任务
+ * 这些任务为系统提供额外的服务和诊断功能
+ * 但不影响系统的核心业务逻辑运行
+ */
+
 void RTOS_Create_All_Tasks(void *pvParameters)	//700ms 任务创建函数
 {
   (void)pvParameters;
-  //*------------串口初始化（最高优先级）------------*//
-//	UART_Init();  // 必须首先初始化UART，确保互斥锁就绪
-  //*--------------------------------------------*//
   
   //*------------外设初始化------------*//
 	OLED_Init();
-//  JY61p_Init();
 
   //*------------外设初始化------------*//
   
@@ -466,6 +439,8 @@ void RTOS_Create_All_Tasks(void *pvParameters)	//700ms 任务创建函数
       UART_Printf("RTOS_监控任务创建失败\r\n");
     if(xTaskCreate(RTOS_JY61P_Task, "RTOS_JY61P任务", RTOS_JY61P_STACK_SIZE, NULL, RTOS_JY61P_PRIORITY, &RTOS_JY61P_Handle) != pdPASS)
       UART_Printf("RTOS_JY61P任务创建失败\r\n");
+    if(xTaskCreate(RTOS_ZDT_Task, "RTOS_ZDT任务", RTOS_ZDT_STACK_SIZE, NULL, RTOS_ZDT_PRIORITY, &RTOS_ZDT_Handle) != pdPASS)
+      UART_Printf("RTOS_ZDT任务创建失败\r\n");
   if(xTaskCreate(RTOS_Scheduler_Task, "RTOS_调度任务", RTOS_SCHEDULER_STACK_SIZE, NULL, RTOS_SCHEDULER_PRIORITY, &RTOS_SCHEDULER_Handle) != pdPASS)
       UART_Printf("RTOS_调度任务创建失败\r\n");
 

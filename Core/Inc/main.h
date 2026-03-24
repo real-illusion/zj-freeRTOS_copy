@@ -57,6 +57,22 @@ void Error_Handler(void);
 /* USER CODE END EFP */
 
 /* Private defines -----------------------------------------------------------*/
+#define ZDT_TX_Pin GPIO_PIN_2
+#define ZDT_TX_GPIO_Port GPIOA
+#define ZDT_RX_Pin GPIO_PIN_3
+#define ZDT_RX_GPIO_Port GPIOA
+#define JY61P_SCL_Pin GPIO_PIN_10
+#define JY61P_SCL_GPIO_Port GPIOB
+#define JY61P_SDA_Pin GPIO_PIN_11
+#define JY61P_SDA_GPIO_Port GPIOB
+#define DEBUG_TX_Pin GPIO_PIN_9
+#define DEBUG_TX_GPIO_Port GPIOA
+#define DEBUG_RX_Pin GPIO_PIN_10
+#define DEBUG_RX_GPIO_Port GPIOA
+#define OLED_SCL_Pin GPIO_PIN_8
+#define OLED_SCL_GPIO_Port GPIOB
+#define OLED_SDA_Pin GPIO_PIN_9
+#define OLED_SDA_GPIO_Port GPIOB
 
 /* USER CODE BEGIN Private defines */
 
