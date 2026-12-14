@@ -1,80 +1,80 @@
-#include "jy61p.h"
+ï»¿#include "jy61p.h"
 #include <math.h>
 
-#define JY61p_R_SDA()     HAL_GPIO_ReadPin(GPIOB, GPIO_PIN_11)  // ¶ÁÈ¡SDAÒı½Å×´Ì¬£¬·µ»Ø0»ò1
+#define JY61p_R_SDA()     HAL_GPIO_ReadPin(GPIOB, GPIO_PIN_11)  // è¯»å–SDAå¼•è„šçŠ¶æ€ï¼Œè¿”å›0æˆ–1
 
-uint8_t JY61p_AngleData[9];// 8Î»½Ç¶ÈÔ­Ê¼Êı¾İ 1Î»Íê³ÉÎ»
+uint8_t JY61p_AngleData[9];// 8ä½è§’åº¦åŸå§‹æ•°æ® 1ä½å®Œæˆä½
 
 void delay_3us(void)
 {
     uint32_t sysclk_freq = HAL_RCC_GetHCLKFreq();
     
-    // ¼ÆËã1Î¢Ãë¶ÔÓ¦µÄCPUÖÜÆÚÊı
+    // è®¡ç®—1å¾®ç§’å¯¹åº”çš„CPUå‘¨æœŸæ•°
     uint32_t cycles = (sysclk_freq / 1000000) * 1;
     
     __IO uint32_t i;
     for (i = 0; i < cycles; i++) {
-        __NOP();  // ¿ÕÖ¸ÁîÏûºÄCPUÖÜÆÚ
+        __NOP();  // ç©ºæŒ‡ä»¤æ¶ˆè€—CPUå‘¨æœŸ
     }
 }
-// ³õÊ¼»¯ PA3 ÎªÊä³öÄ£Ê½
+// åˆå§‹åŒ– PA3 ä¸ºè¾“å‡ºæ¨¡å¼
 void JY61p_IIC_SDA_Init_Output(void)
 {
     GPIO_InitTypeDef GPIO_InitStruct = {0};
     
-    // 1. Ê¹ÄÜ GPIOA Ê±ÖÓ£¨±ØĞë£¡·ñÔò GPIO ÎŞ·¨¹¤×÷£©
+    // 1. ä½¿èƒ½ GPIOA æ—¶é’Ÿï¼ˆå¿…é¡»ï¼å¦åˆ™ GPIO æ— æ³•å·¥ä½œï¼‰
     __HAL_RCC_GPIOB_CLK_ENABLE();
     
-    // 2. ÅäÖÃÒı½Å
-    GPIO_InitStruct.Pin = GPIO_PIN_11;                // PA11 Òı½Å
-    GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;      // ÍÆÍìÊä³ö£¨ÈôĞè¿ªÂ©£¬ÓÃ GPIO_MODE_OUTPUT_OD£©
-    GPIO_InitStruct.Pull = GPIO_NOPULL;              // ÎŞÉÏÀ­ÏÂÀ­£¬¿É¸ù¾İĞèÇó¸Ä GPIO_PULLUP/GPIO_PULLDOWN
-    GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;     // µÍËÙ£¬¿É¸Ä HIGH/VERY_HIGH µÈ
+    // 2. é…ç½®å¼•è„š
+    GPIO_InitStruct.Pin = GPIO_PIN_11;                // PA11 å¼•è„š
+    GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;      // æ¨æŒ½è¾“å‡ºï¼ˆè‹¥éœ€å¼€æ¼ï¼Œç”¨ GPIO_MODE_OUTPUT_ODï¼‰
+    GPIO_InitStruct.Pull = GPIO_NOPULL;              // æ— ä¸Šæ‹‰ä¸‹æ‹‰ï¼Œå¯æ ¹æ®éœ€æ±‚æ”¹ GPIO_PULLUP/GPIO_PULLDOWN
+    GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;     // ä½é€Ÿï¼Œå¯æ”¹ HIGH/VERY_HIGH ç­‰
     
-    // 3. Ó¦ÓÃÅäÖÃ
+    // 3. åº”ç”¨é…ç½®
     HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
 }
-// ³õÊ¼»¯ PA11 ÎªÊäÈëÄ£Ê½
+// åˆå§‹åŒ– PA11 ä¸ºè¾“å…¥æ¨¡å¼
 void JY61p_IIC_SDA_Init_Input(void)
 {
     GPIO_InitTypeDef GPIO_InitStruct = {0};
     
-    // 1. Ê¹ÄÜ GPIOA Ê±ÖÓ
+    // 1. ä½¿èƒ½ GPIOA æ—¶é’Ÿ
     __HAL_RCC_GPIOB_CLK_ENABLE();
     
-    // 2. ÅäÖÃÒı½Å
-    GPIO_InitStruct.Pin = GPIO_PIN_11;                // PA11 Òı½Å
-    GPIO_InitStruct.Mode = GPIO_MODE_INPUT;          // ÊäÈëÄ£Ê½
-    GPIO_InitStruct.Pull = GPIO_PULLUP;              // ÉÏÀ­£¬¿É¸Ä GPIO_PULLDOWN/GPIO_NOPULL
-    // 3. Ó¦ÓÃÅäÖÃ
+    // 2. é…ç½®å¼•è„š
+    GPIO_InitStruct.Pin = GPIO_PIN_11;                // PA11 å¼•è„š
+    GPIO_InitStruct.Mode = GPIO_MODE_INPUT;          // è¾“å…¥æ¨¡å¼
+    GPIO_InitStruct.Pull = GPIO_PULLUP;              // ä¸Šæ‹‰ï¼Œå¯æ”¹ GPIO_PULLDOWN/GPIO_NOPULL
+    // 3. åº”ç”¨é…ç½®
     HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
 }
 
 /**
-  * º¯    Êı£ºjy61pĞ´SCL¸ßµÍµçÆ½
-  * ²Î    Êı£ºÒªĞ´ÈëSCLµÄµçÆ½Öµ£¬·¶Î§£º0/1
-  * ·µ »Ø Öµ£ºÎŞ
-  * Ëµ    Ã÷£ºµ±ÉÏ²ãº¯ÊıĞèÒªĞ´SCLÊ±£¬´Ëº¯Êı»á±»µ÷ÓÃ
-  *           ÓÃ»§ĞèÒª¸ù¾İ²ÎÊı´«ÈëµÄÖµ£¬½«SCLÖÃÎª¸ßµçÆ½»òÕßµÍµçÆ½
-  *           µ±²ÎÊı´«Èë0Ê±£¬ÖÃSCLÎªµÍµçÆ½£¬µ±²ÎÊı´«Èë1Ê±£¬ÖÃSCLÎª¸ßµçÆ½
+  * å‡½    æ•°ï¼šjy61på†™SCLé«˜ä½ç”µå¹³
+  * å‚    æ•°ï¼šè¦å†™å…¥SCLçš„ç”µå¹³å€¼ï¼ŒèŒƒå›´ï¼š0/1
+  * è¿” å› å€¼ï¼šæ— 
+  * è¯´    æ˜ï¼šå½“ä¸Šå±‚å‡½æ•°éœ€è¦å†™SCLæ—¶ï¼Œæ­¤å‡½æ•°ä¼šè¢«è°ƒç”¨
+  *           ç”¨æˆ·éœ€è¦æ ¹æ®å‚æ•°ä¼ å…¥çš„å€¼ï¼Œå°†SCLç½®ä¸ºé«˜ç”µå¹³æˆ–è€…ä½ç”µå¹³
+  *           å½“å‚æ•°ä¼ å…¥0æ—¶ï¼Œç½®SCLä¸ºä½ç”µå¹³ï¼Œå½“å‚æ•°ä¼ å…¥1æ—¶ï¼Œç½®SCLä¸ºé«˜ç”µå¹³
   */
 void JY61p_W_SCL(uint8_t BitValue)
 {
-	/*¸ù¾İBitValueµÄÖµ£¬½«SCLÖÃ¸ßµçÆ½»òÕßµÍµçÆ½*/
+	/*æ ¹æ®BitValueçš„å€¼ï¼Œå°†SCLç½®é«˜ç”µå¹³æˆ–è€…ä½ç”µå¹³*/
 	HAL_GPIO_WritePin(GPIOB, GPIO_PIN_10, (GPIO_PinState)BitValue);
 }
 
 /**
-  * º¯    Êı£ºjy61pĞ´SDA¸ßµÍµçÆ½
-  * ²Î    Êı£ºÒªĞ´ÈëSDAµÄµçÆ½Öµ£¬·¶Î§£º0/1
-  * ·µ »Ø Öµ£ºÎŞ
-  * Ëµ    Ã÷£ºµ±ÉÏ²ãº¯ÊıĞèÒªĞ´SDAÊ±£¬´Ëº¯Êı»á±»µ÷ÓÃ
-  *           ÓÃ»§ĞèÒª¸ù¾İ²ÎÊı´«ÈëµÄÖµ£¬½«SDAÖÃÎª¸ßµçÆ½»òÕßµÍµçÆ½
-  *           µ±²ÎÊı´«Èë0Ê±£¬ÖÃSDAÎªµÍµçÆ½£¬µ±²ÎÊı´«Èë1Ê±£¬ÖÃSDAÎª¸ßµçÆ½
+  * å‡½    æ•°ï¼šjy61på†™SDAé«˜ä½ç”µå¹³
+  * å‚    æ•°ï¼šè¦å†™å…¥SDAçš„ç”µå¹³å€¼ï¼ŒèŒƒå›´ï¼š0/1
+  * è¿” å› å€¼ï¼šæ— 
+  * è¯´    æ˜ï¼šå½“ä¸Šå±‚å‡½æ•°éœ€è¦å†™SDAæ—¶ï¼Œæ­¤å‡½æ•°ä¼šè¢«è°ƒç”¨
+  *           ç”¨æˆ·éœ€è¦æ ¹æ®å‚æ•°ä¼ å…¥çš„å€¼ï¼Œå°†SDAç½®ä¸ºé«˜ç”µå¹³æˆ–è€…ä½ç”µå¹³
+  *           å½“å‚æ•°ä¼ å…¥0æ—¶ï¼Œç½®SDAä¸ºä½ç”µå¹³ï¼Œå½“å‚æ•°ä¼ å…¥1æ—¶ï¼Œç½®SDAä¸ºé«˜ç”µå¹³
   */
 void JY61p_W_SDA(uint8_t BitValue)
 {
-	/*¸ù¾İBitValueµÄÖµ£¬½«SDAÖÃ¸ßµçÆ½»òÕßµÍµçÆ½*/
+	/*æ ¹æ®BitValueçš„å€¼ï¼Œå°†SDAç½®é«˜ç”µå¹³æˆ–è€…ä½ç”µå¹³*/
 	HAL_GPIO_WritePin(GPIOB, GPIO_PIN_11, (GPIO_PinState)BitValue);
 }
 
@@ -197,7 +197,7 @@ uint8_t JY61p_Write(uint8_t addr, uint8_t reg, uint8_t len, uint8_t* buf)
 {
 	uint8_t i;
 	JY61p_IIC_Start();
-	JY61p_IIC_SendByte((addr<<1) | 0x00);//·¢ËÍÆ÷¼şµØÖ·+Ğ´ÃüÁî
+	JY61p_IIC_SendByte((addr<<1) | 0x00);//å‘é€å™¨ä»¶åœ°å€+å†™å‘½ä»¤
 	if(JY61p_IIC_WaitAck())
 	{
 		JY61p_IIC_Stop();
@@ -220,7 +220,7 @@ uint8_t JY61p_Write(uint8_t addr, uint8_t reg, uint8_t len, uint8_t* buf)
 uint8_t JY61p_Read(uint8_t addr, uint8_t reg, uint8_t len, uint8_t *buf)
 {
 	JY61p_IIC_Start();
-	JY61p_IIC_SendByte((addr<<1) | 0x00);//·¢ËÍÆ÷¼şµØÖ·+Ğ´ÃüÁî
+	JY61p_IIC_SendByte((addr<<1) | 0x00);//å‘é€å™¨ä»¶åœ°å€+å†™å‘½ä»¤
 	if(JY61p_IIC_WaitAck())
 	{
 		JY61p_IIC_Stop();
@@ -260,59 +260,59 @@ uint8_t JY61p_Check(void)
     return ack;
 }
 
-// È«¾Ö±äÁ¿£¬ÓÃÓÚ¼ÇÂ¼ÀÛ»ıµÄĞı×ªÈ¦Êı
+// å…¨å±€å˜é‡ï¼Œç”¨äºè®°å½•ç´¯ç§¯çš„æ—‹è½¬åœˆæ•°
 static int rotation_count = 0;
-// ½Ç¶ÈÌø±ä´¦Àíº¯Êı
-// ²ÎÊı:
-//   new_Angle: ´ÓÍÓÂİÒÇ¶ÁÈ¡µÄÔ­Ê¼½Ç¶È (-180 µ½ 180 ¶È)
-//   last_Angle: ÉÏÒ»´Î¾­¹ı´¦ÀíµÄ½Ç¶ÈÖµ
-// ·µ»Ø: ¾­¹ıÌø±ä´¦ÀíºóµÄÆ½»¬½Ç¶ÈÖµ
+// è§’åº¦è·³å˜å¤„ç†å‡½æ•°
+// å‚æ•°:
+//   new_Angle: ä»é™€èºä»ªè¯»å–çš„åŸå§‹è§’åº¦ (-180 åˆ° 180 åº¦)
+//   last_Angle: ä¸Šä¸€æ¬¡ç»è¿‡å¤„ç†çš„è§’åº¦å€¼
+// è¿”å›: ç»è¿‡è·³å˜å¤„ç†åçš„å¹³æ»‘è§’åº¦å€¼
 float Angle_jump_Process(float new_Angle, float last_Angle) 
 {
-    // ½Ç¶È¹éÒ»»¯µ½ -180 µ½ 180 ¶È
+    // è§’åº¦å½’ä¸€åŒ–åˆ° -180 åˆ° 180 åº¦
     new_Angle = fmod(new_Angle, 360.0f);
     if (new_Angle > 180.0f) new_Angle -= 360.0f;
     if (new_Angle < -180.0f) new_Angle += 360.0f;
-    float delta = new_Angle - (last_Angle - rotation_count * 360.0f);  // ¼ÆËãÓëÉÏÒ»´Î½Ç¶ÈµÄ²îÖµ
+    float delta = new_Angle - (last_Angle - rotation_count * 360.0f);  // è®¡ç®—ä¸ä¸Šä¸€æ¬¡è§’åº¦çš„å·®å€¼
     
-    if (delta < -180.0f)   // ¼ì²â²¢´¦Àí½Ç¶ÈÌø±ä
-        rotation_count++; // ´¦Àí´Ó +180¡ã Ìøµ½ -180¡ã µÄÇé¿ö£¬Ğı×ªÈ¦Êı¼Ó 1
+    if (delta < -180.0f)   // æ£€æµ‹å¹¶å¤„ç†è§’åº¦è·³å˜
+        rotation_count++; // å¤„ç†ä» +180Â° è·³åˆ° -180Â° çš„æƒ…å†µï¼Œæ—‹è½¬åœˆæ•°åŠ  1
     else if (delta > 180.0f)    
-        rotation_count--;// ´¦Àí´Ó -180¡ã Ìøµ½ +180¡ã µÄÇé¿ö£¬Ğı×ªÈ¦Êı¼õ 1
+        rotation_count--;// å¤„ç†ä» -180Â° è·³åˆ° +180Â° çš„æƒ…å†µï¼Œæ—‹è½¬åœˆæ•°å‡ 1
     
-    return new_Angle + rotation_count * 360.0f;// ·µ»ØÀÛ»ı½Ç¶È
+    return new_Angle + rotation_count * 360.0f;// è¿”å›ç´¯ç§¯è§’åº¦
 }
-char angle_jump=0;		//ÉèÖÃÊÇ·ñ´¦Àí  Yaw£¨Æ«º½½Ç£©  ½Ç¶ÈÌø±ä
-float last_yaw=0.0f;	//ÉÏÒ»´ÎÆ«º½½Ç
+char angle_jump=0;		//è®¾ç½®æ˜¯å¦å¤„ç†  Yawï¼ˆåèˆªè§’ï¼‰  è§’åº¦è·³å˜
+float last_yaw=0.0f;	//ä¸Šä¸€æ¬¡åèˆªè§’
 void JY61p_Get(Acc_Param *a, EulerAngle_Param *p, Gyro_Param *v)
 {
     uint8_t tmp[30];
     JY61p_Read(JY61p_DeviceAddr, JY61p_AX, 24, tmp);
     
-    /**** ¼ÓËÙ¶È ****/
+    /**** åŠ é€Ÿåº¦ ****/
     a->Ax = ((short)(tmp[1]<<8) | tmp[0]) /32768.00f*16;
     a->Ay = ((short)(tmp[3]<<8) | tmp[2]) /32768.00f*16;
     a->Az = ((short)(tmp[5]<<8) | tmp[4]) /32768.00f*16;
     
-    /**** ½ÇËÙ¶È ****/
+    /**** è§’é€Ÿåº¦ ****/
     v->Gx = ((short)(tmp[7]<<8) | tmp[6]) /32768.00f*2000;
     v->Gy = ((short)(tmp[9]<<8) | tmp[8]) /32768.00f*2000;
     v->Gz = ((short)(tmp[11]<<8) | tmp[10]) /32768.00f*2000;
     
-    /**** JY61pÃ»ÓĞ ****/
+    /**** JY61pæ²¡æœ‰ ****/
 //   ((short)(tmp[13]<<8) | tmp[12]);
 //   ((short)(tmp[15]<<8) | tmp[14]);
 //   ((short)(tmp[17]<<8) | tmp[16]);
     
-    /**** Å·À­½Ç ****/
+    /**** æ¬§æ‹‰è§’ ****/
     p->Roll  = ((short)(tmp[19]<<8) | tmp[18]) /32768.00f*180;
     p->Pitch = ((short)(tmp[21]<<8) | tmp[20]) /32768.00f*180;
     float raw_yaw = ((short)(tmp[23]<<8) | tmp[22]) /32768.00f*180;
-    if(angle_jump==1)        //²»Ê¹ÓÃ´¦Àí·ÇÏßĞÔÌøÔ¾µÄº¯Êı
+    if(angle_jump==1)        //ä¸ä½¿ç”¨å¤„ç†éçº¿æ€§è·³è·ƒçš„å‡½æ•°
     {
         p->Yaw = raw_yaw;
     }
-    else                     //Ê¹ÓÃ´¦Àí·ÇÏßĞÔÌøÔ¾µÄº¯Êı½â¾ö·ÇÏßĞÔÌøÔ¾ÎÊÌâ  
+    else                     //ä½¿ç”¨å¤„ç†éçº¿æ€§è·³è·ƒçš„å‡½æ•°è§£å†³éçº¿æ€§è·³è·ƒé—®é¢˜  
     {
         p->Yaw = Angle_jump_Process(raw_yaw, last_yaw);
         last_yaw = p->Yaw;

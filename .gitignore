@@ -23,7 +23,6 @@ MDK-ARM/zj-one/ExtDll.iex
 .vscode/keil-assistant.log
 *.uvguix.*
 *.uvoptx
-*.uvprojx
 
 # OS files
 .DS_Store
@@ -32,3 +31,6 @@ Thumbs.db
 # Build directories
 build/
 dist/
+
+# 嵌套仓库备份
+.git.bak

@@ -1,0 +1,23 @@
+# Keil uVision debugger and project user files
+*.ini
+*.uvguix.*
+*.uvoptx
+
+# Build artifacts
+*.lst
+zj-one/*.o
+zj-one/*.d
+zj-one/*.crf
+zj-one/*.axf
+zj-one/*.hex
+zj-one/*.map
+zj-one/*.lnp
+zj-one/*.htm
+zj-one/*.build_log.htm
+zj-one/*.dep
+zj-one/ExtDll.iex
+
+# VS Code runtime logs
+.vscode/keil-assistant.log
+.vscode/uv4.log
+.vscode/uv4.log.lock

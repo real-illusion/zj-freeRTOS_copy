@@ -1,0 +1,8 @@
+{
+    "files.associations": {
+        "string.h": "c",
+        "limits": "c"
+    },
+    "trae.tab.enableRename": false,
+    "trae.tab.enableAutoImport": false
+}

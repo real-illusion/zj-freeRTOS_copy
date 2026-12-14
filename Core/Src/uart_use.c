@@ -1,4 +1,4 @@
-#include "uart_use.h"
+ï»¿#include "uart_use.h"
 #include "cmsis_os.h"
 #include "gpio.h"
 #include "usart.h"
@@ -10,7 +10,7 @@
 #include <string.h>
 //------------------- uart printf -------------------
 
-//----------------------------------------´®¿Úµ×²ã·¢ËÍº¯Êı----------------------------------------
+//----------------------------------------ä¸²å£åº•å±‚å‘é€å‡½æ•°----------------------------------------
 #ifndef Delay_ms
 #define Delay_ms(ms) vTaskDelay(pdMS_TO_TICKS(ms))
 #endif
@@ -26,7 +26,7 @@ void usart_SendCmd(char *cmd, uint8_t len)
     for(i = 0; i < len; i++) { usart_SendByte(cmd[i]); }
 }
 
-void usart_SendByte(uint16_t data)		//×Ö½Ú·¢ËÍ   //´®¿Ú2
+void usart_SendByte(uint16_t data)		//å­—èŠ‚å‘é€   //ä¸²å£2
 {
     __IO uint16_t t0 = 0;
 
@@ -42,12 +42,12 @@ void usart_SendByte(uint16_t data)		//×Ö½Ú·¢ËÍ   //´®¿Ú2
     }
 }
 
-void usart_SendClearBuffer(char *clear_buffer)	//×Ö·û´®·¢ËÍ
+void usart_SendClearBuffer(char *clear_buffer)	//å­—ç¬¦ä¸²å‘é€
 {
     usart_SendCmd(clear_buffer, 4);
 }
 
-void uart_use_usart2_irq_handler(void)		//´®¿Ú¶şÖĞ¶Ï
+void uart_use_usart2_irq_handler(void)		//ä¸²å£äºŒä¸­æ–­
 {
     __IO uint16_t i = 0;
 
@@ -70,11 +70,11 @@ void uart_use_usart2_irq_handler(void)		//´®¿Ú¶şÖĞ¶Ï
 }
 
 
-//----------------------------------------´®¿Úµ×²ã·¢ËÍº¯Êı----------------------------------------
+//----------------------------------------ä¸²å£åº•å±‚å‘é€å‡½æ•°----------------------------------------
 
-static char uart_tx_buffer[512];    // ´®¿Ú·¢ËÍ»º³åÇø
+static char uart_tx_buffer[512];    // ä¸²å£å‘é€ç¼“å†²åŒº
 void UART_Printf(const char *format, ...) {
-    // µÈ´ıDMAÍê³É
+    // ç­‰å¾…DMAå®Œæˆ
     while(__HAL_DMA_GET_COUNTER(&hdma_usart1_tx) > 0) {
         vTaskDelay(pdMS_TO_TICKS(1));
     }
@@ -92,11 +92,11 @@ void UART_Printf(const char *format, ...) {
 
 // --------------RTOS_Monitoring_Task task-----------
 // Monitoring task to print heap size information
-//´®¿ÚÎª£º´®¿Ú1
+//ä¸²å£ä¸ºï¼šä¸²å£1
 //PA9----TX
 //PA10---RX 111
- //½âÊÍ£º´úÂëÌ«³¤£¬·ÅÔÚRTOSÖĞ²»Ì«ºÃ¿´£¬ËùÒÔ·ÅÔÚ´ËÎÄ¼şÖĞ
-void RTOS_Monitoring_Task_temp(void *pvParameters)	// RTOS_Monitoring_TaskÈÎÎñµÄÁÙÊ±´æ·Å´¦
+ //è§£é‡Šï¼šä»£ç å¤ªé•¿ï¼Œæ”¾åœ¨RTOSä¸­ä¸å¤ªå¥½çœ‹ï¼Œæ‰€ä»¥æ”¾åœ¨æ­¤æ–‡ä»¶ä¸­
+void RTOS_Monitoring_Task_temp(void *pvParameters)	// RTOS_Monitoring_Taskä»»åŠ¡çš„ä¸´æ—¶å­˜æ”¾å¤„
 { 
     static uint32_t last_heap_free = 0; // Stores the last heap free size for calculating memory changes
     static uint32_t monitor_counter = 0; // Monitoring counter to track task execution cycles

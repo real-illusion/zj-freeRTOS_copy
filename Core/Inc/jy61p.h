@@ -1,15 +1,15 @@
-#ifndef __JY61P_H_
+ï»¿#ifndef __JY61P_H_
 #define __JY61P_H_
  
-/**** Í·ÎÄ¼ş ****/
+/**** å¤´æ–‡ä»¶ ****/
 #include "main.h"
 #include "gpio.h"
  
  
-/**** ºê¶¨Òå ****/
+/**** å®å®šä¹‰ ****/
 #define JY61p_DeviceAddr    0x50
  
-// JY61p ¼Ä´æÆ÷µØÖ·
+// JY61p å¯„å­˜å™¨åœ°å€
 #define JY61p_SAVE          (0x00)
 #define JY61p_CALSW         (0x01)
 #define JY61p_RSW           (0x02)
@@ -40,23 +40,23 @@
 #define JY61p_LEDOFF        (0x1b)
 #define JY61p_GPSBAUD       (0x1c)
  
-#define JY61p_YYMM              0x30    // ÄêÔÂ
-#define JY61p_DDHH              0x31    // ÈÕÊ±
-#define JY61p_MMSS              0x32    // ·ÖÃë
-#define JY61p_MS                0x33    // ºÁÃë
-#define JY61p_AX                0x34    // ¼ÓËÙ¶È
+#define JY61p_YYMM              0x30    // å¹´æœˆ
+#define JY61p_DDHH              0x31    // æ—¥æ—¶
+#define JY61p_MMSS              0x32    // åˆ†ç§’
+#define JY61p_MS                0x33    // æ¯«ç§’
+#define JY61p_AX                0x34    // åŠ é€Ÿåº¦
 #define JY61p_AY                0x35
 #define JY61p_AZ                0x36
-#define JY61p_GX                0x37    // ½ÇËÙ¶È
+#define JY61p_GX                0x37    // è§’é€Ÿåº¦
 #define JY61p_GY                0x38
 #define JY61p_GZ                0x39
 #define JY61p_HX                0x3a    // 
 #define JY61p_HY                0x3b
 #define JY61p_HZ                0x3c			
-#define JY61p_Roll              0x3d    // Å·À­½Ç
+#define JY61p_Roll              0x3d    // æ¬§æ‹‰è§’
 #define JY61p_Pitch             0x3e
 #define JY61p_Yaw               0x3f
-#define JY61p_TEMP              0x40    // ÎÂ¶È
+#define JY61p_TEMP              0x40    // æ¸©åº¦
 #define JY61p_D0Status          0x41
 #define JY61p_D1Status          0x42
 #define JY61p_D2Status          0x43
@@ -83,43 +83,43 @@
  
 typedef struct Time_Param
 {
-    __IO uint16_t year;  // Äê
-    __IO uint8_t month;  // ÔÂ
-    __IO uint8_t day;    // ÈÕ
-    __IO uint8_t hour;   // Ê±
-    __IO uint8_t minute; // ·Ö
-    __IO uint8_t sec;    // Ãë
-    __IO uint16_t Ms;    // ºÁÃë
+    __IO uint16_t year;  // å¹´
+    __IO uint8_t month;  // æœˆ
+    __IO uint8_t day;    // æ—¥
+    __IO uint8_t hour;   // æ—¶
+    __IO uint8_t minute; // åˆ†
+    __IO uint8_t sec;    // ç§’
+    __IO uint16_t Ms;    // æ¯«ç§’
 } Time_Param;
  
 typedef struct Acc_Param
 {
-    __IO float Ax;  // xÖá ¼ÓËÙ¶È
+    __IO float Ax;  // xè½´ åŠ é€Ÿåº¦
     __IO float Ay;  // y
     __IO float Az;  // z
 } Acc_Param;
  
 typedef struct Gyro_Param
 {
-    __IO float Gx;  // xÖá ½ÇËÙ¶È
+    __IO float Gx;  // xè½´ è§’é€Ÿåº¦
     __IO float Gy;  // y
     __IO float Gz;  // z
 } Gyro_Param;
  
 typedef struct EulerAngle_Param
 {
-    __IO float Roll;    // ºá¹ö½Ç
-    __IO float Pitch;   // ¸©Ñö½Ç
-    __IO float Yaw;     // Æ«º½½Ç
+    __IO float Roll;    // æ¨ªæ»šè§’
+    __IO float Pitch;   // ä¿¯ä»°è§’
+    __IO float Yaw;     // åèˆªè§’
 } EulerAngle_Param;
  
  
-/**** º¯Êı ****/
+/**** å‡½æ•° ****/
 void  JY61p_Init(void);
 uint8_t    JY61p_Check(void);
 void  JY61p_Get(Acc_Param *a, EulerAngle_Param *p, Gyro_Param *v);
  
-// IICÊ±Ğò
+// IICæ—¶åº
 void  JY61p_IIC_Init(void);
 void  JY61p_IIC_Start(void);
 void  JY61p_IIC_Stop(void);
